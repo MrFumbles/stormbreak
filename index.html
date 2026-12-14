@@ -8,11 +8,12 @@
 *{box-sizing:border-box}body{margin:0}main{max-width:1050px;margin:auto;padding:clamp(.6rem,2vw,1.25rem)}h1,h2,p{margin:0 0 .5rem}h1{font-size:clamp(2rem,5.5vw,4rem);line-height:.88;letter-spacing:-.065em}h2{font-size:1.45rem;line-height:1.15}button,select{font:inherit}button{min-height:44px;border:1px solid var(--line);border-radius:.65rem;background:#223c42;color:var(--text);padding:.45rem .7rem;cursor:pointer;font-weight:680}button:hover:enabled{border-color:var(--signal)}button:disabled{opacity:.55;cursor:default}button:focus-visible,select:focus-visible,canvas:focus-visible,summary:focus-visible{outline:3px solid var(--signal);outline-offset:3px}.primary{background:var(--signal);border-color:var(--signal);color:#26201a}.top{display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:.7rem;padding:.6rem 0 .9rem}.top p{margin:0;color:var(--soft)}.layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(250px,1fr);gap:.75rem;align-items:start}.frame,aside{border:1px solid var(--line);border-radius:1rem;overflow:hidden;background:var(--panel)}canvas{display:block;width:100%;height:auto;background:#315c53;touch-action:manipulation}.mapline{padding:.65rem .85rem;color:var(--soft);font-size:.86rem;margin:0}.map-buttons,.tools{display:flex;flex-wrap:wrap;gap:.4rem;padding:0 .8rem .75rem}.tools{padding:.6rem 0 0}.tools>*{flex-grow:1}aside{padding:.85rem;min-width:0}.log{color:var(--soft);font-size:.93rem}.log:empty{display:none}.feedback{color:var(--mint);font-size:.91rem;margin:.55rem 0 0}.feedback:empty{display:none}details{margin:.65rem 0;color:var(--soft);font-size:.9rem}summary{cursor:pointer}.status{display:flex;gap:.65rem;flex-wrap:wrap;font-size:.85rem;color:var(--mint);margin-bottom:.65rem}.status span{border:1px solid var(--line);border-radius:2rem;padding:.2rem .65rem}.pipes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;max-width:340px;margin:.75rem auto .4rem}.tile{min-width:0;min-height:42px;aspect-ratio:1;padding:0;position:relative;display:grid;place-items:center}.tile.flow{background:#176157}.tile[data-edge]{border-color:var(--signal)}.tile:disabled{opacity:1;background:#162b31}.tile small{position:absolute;bottom:1px;line-height:1.05;font-size:.63rem;color:#ffe6a4}.tile i{width:100%;height:100%;position:absolute;inset:0;pointer-events:none}.tile i::before,.tile i b{content:"";display:block;position:absolute;background:#9fbfc8}.tile i::before{inset:40%;border-radius:50%}.tile i b{height:17%;width:50%;top:41.5%;left:50%;transform-origin:0 50%;transform:rotate(var(--angle));border-radius:0 3px 3px 0}.tile.flow i b,.tile.flow i::before{background:#94f1dc}.tile:disabled i::before{display:none}.parts{display:grid;gap:.45rem;margin:.7rem 0}.part{display:grid;grid-template-columns:3.7rem minmax(0,1fr) auto;gap:.35rem;align-items:center;font-size:.88rem}.part select{width:100%;min-height:44px;color:var(--text);background:#213a40;border:1px solid var(--line);border-radius:.55rem;padding:.2rem}.part label:last-child{display:flex;align-items:center;min-height:44px;white-space:nowrap}.part input{accent-color:var(--mint);width:1rem;height:1rem}.legend{font-size:.82rem;color:var(--soft);margin:.45rem 0}.clear{color:var(--mint)}[hidden]{display:none!important}
 @media(max-width:730px){.layout{grid-template-columns:1fr}.top{align-items:start}.tile{max-height:62px}}
 @media(max-width:360px){.part{grid-template-columns:3rem minmax(0,1fr) auto;font-size:.8rem}.part select{font-size:.8rem}}
+.campaign{padding-left:1.4rem;margin:.65rem 0 .9rem;color:var(--soft);font-size:.92rem}.campaign li+li{margin-top:.26rem}.campaign li[aria-current]{color:var(--signal);font-weight:750}.part.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.route-list{margin:.65rem 0;padding-left:1.4rem;font-size:.91rem;color:var(--soft)}
 </style>
 </head>
 <body><main>
 <header class="top"><div><h1>Stormbreak</h1><p>Repair a riverside town after the flood.</p></div><button id="sound" aria-pressed="false">Sound off</button></header>
-<div class="status" aria-label="Town repairs"><span id="pump-status">Pump pending</span><span id="bridge-status">Crossing pending</span></div>
+<div class="status" aria-label="Town repairs"><span id="campaign-status">0 of 6 challenges complete</span><span id="pump-status">Pump pending</span><span id="bridge-status">Crossing pending</span></div>
 <div class="layout">
 <section class="frame" aria-label="Town map">
 <canvas id="town" width="640" height="428" tabindex="0" aria-label="Town map. Use arrow keys or W A S D to move and Enter to interact. The destination buttons travel directly."></canvas>
@@ -32,15 +33,15 @@ const stops = {depot:{x:136,y:294},pump:{x:276,y:123},bridge:{x:361,y:245}};
 const player = {x:136,y:294};
 const moves = {arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]};
 const keys = new Set();
-const state = {pump:false,bridge:false,scene:"depot",busy:false,cart:null,light:false,failure:-1,sound:false,bonus:"",pumpBonus:false,bridgeBonus:false,valveClosed:false};
+const state = {pump:false,bridge:false,scene:"depot",busy:false,cart:null,light:false,failure:-1,sound:false,bonus:"",pumpBonus:false,bridgeBonus:false,power:false,dispatch:false,valveClosed:false};
 let waypoints = [], destination = "", lastTime = 0, audio;
 const pieces = [
-  [],[1,2],[0,1],[],
-  [1],[2,3,0],[0,1],[2,3],
-  [],[2,3],[0,2],[0,2],
-  [],[0,1],[1,2],[0]
+  [1,2],[1,2],[1,3],[2,3],
+  [1],[0,3],[1,2],[0,3],
+  [],[1,2],[0,3],[0,2],
+  [],[0,1],[1,3],[3]
 ];
-const initial = [0,1,2,0,0,1,2,2,0,1,2,3,0,2,3,0];
+const initial = [2,1,1,3,0,2,1,2,0,3,1,2,0,2,1,0];
 const rotations = initial.slice();
 const emergencyPipes = [
   [],[1,2],[1,3],[3],
@@ -53,8 +54,14 @@ const emergencyLabels = {3:"Tank",4:"Inlet",6:"Junction",10:"Valve",14:"Leak",15
 const newBridge = () => Array.from({length:3},()=>({deck:"",brace:false}));
 const bridge = newBridge(), rescueBridge = newBridge();
 const partCosts = {"":0,timber:1,steel:3};
-const rescueBudget = 9;
-const rescueLoads = [4,6,4];
+const rescueBudget = 8;
+const supplyLoads = [4,6,4], rescueLoads = [6,4,4];
+const campaign = [
+  ["pump","Drain the road"],["bridge","Supply cart crossing"],
+  ["pumpBonus","Emergency water supply"],["bridgeBonus","Rescue truck crossing"],
+  ["power","Restore backup power"],["dispatch","Deliver emergency supplies"]
+];
+function totalComplete(){return campaign.filter(([key])=>state[key]).length;}
 const buildCost = parts => parts.reduce((sum,p)=>sum+partCosts[p.deck]+Number(p.brace),0);
 function activeBridge(){return state.bonus==="bridge"?rescueBridge:bridge;}
 function resetCart(){state.cart=null;state.failure=-1;}
@@ -93,12 +100,13 @@ function tone(win){
 }
 function report(title,description,focus=true){
   $("panel-title").textContent=title;$("intro").textContent=description;work.replaceChildren();tell("");
+  $("campaign-status").textContent=totalComplete()+" of "+campaign.length+" challenges complete";
   $("pump-status").textContent=state.pump?"✓ Pump running":"Pump pending";
   $("bridge-status").textContent=state.bridge?"✓ Crossing open":"Crossing pending";
   if(focus) $("panel-title").focus({preventScroll:true});
 }
 function depot(focus){
-  report("Stormbreak depot","The storm has cut the supply road. Get the pump running, then repair the crossing so the supply cart can reach town.",focus);
+  report("Stormbreak depot","The storm has cut the supply road. Complete all six challenges to reopen the town.",focus);
   work.append(el("p","Your first stop is the pump station. Connect the pipes to drain the flooded road.","log"),
     btn("Head to the pump station",()=>travel("pump"),"primary"));
 }
@@ -192,7 +200,7 @@ function pumpView(emergency=false){
     if(emergency){
       const tank=wet.has(3), clinic=wet.has(15), leak=wet.has(14);
       if(tank&&clinic&&!leak){
-        state.pumpBonus=true;tone(true);finish();tell("The clinic and tank have water. The leaking branch is isolated.");
+        state.pumpBonus=true;tone(true);saveCheckpoint();finish();tell("The clinic and tank have water. The leaking branch is isolated.");
       }else{
         tone(false);
         tell("Tank "+(tank?"supplied":"dry")+" · Clinic "+(clinic?"supplied":"dry")+" · Leak "+(leak?"active":"isolated")+
@@ -201,7 +209,7 @@ function pumpView(emergency=false){
       return;
     }
     if(wet.has(15)){
-      state.pump=true;tone(true);pumpView();tell("Water reached the outlet. The road is clear.");
+      state.pump=true;tone(true);saveCheckpoint();pumpView();tell("Water reached the outlet. The road is clear.");
     }else{
       tone(false);tell(wet.size===1?"Water stopped at the inlet. Try turning the first pipe beside it.":
         "Water reached "+(wet.size-1)+" pipe pieces beyond the inlet. Check where the mint-green path stops.");
@@ -229,8 +237,8 @@ function capacity(part){
 function bridgeView(rescue=false){
   const design=activeBridge();
   report(rescue?"Rescue truck crossing":"Crossing workshop",rescue?
-    "Rebuild within 9 credits. The rescue truck needs strength 4 on the outer spans and 6 in the middle. Test and adjust your design until it passes.":
-    "Build three spans. Run an empty cart first, then try the supply cart. You can reuse parts after every test.");
+    "Rebuild within 8 credits. The rescue truck brakes on span 1. It needs strength 6 there and 4 on spans 2 and 3.":
+    "Build three spans and test an empty cart. The loaded supply cart then needs strength 4 on the outside spans and 6 in the middle.");
   const parts=el("div","","parts"), stock=el("p","","legend");
   const action=el("div","","tools");
   const light=btn("Test empty cart",()=>runCart(2),"primary");
@@ -270,7 +278,7 @@ function bridgeView(rescue=false){
   async function runCart(load){
     if(state.busy||rescue&&buildCost(design)>rescueBudget)return;
     state.busy=true;state.failure=-1;update();
-    const weak=design.findIndex((part,i)=>capacity(part)<(rescue?rescueLoads[i]:load));
+    const weak=design.findIndex((part,i)=>capacity(part)<(rescue?rescueLoads[i]:load===2?2:supplyLoads[i]));
     const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
     const from=354,to=weak===-1?537:410+weak*37;
     const start=performance.now();
@@ -287,43 +295,169 @@ function bridgeView(rescue=false){
       state.failure=weak;tone(false);
       tell((rescue?"The truck":"The cart")+" stopped at span "+(weak+1)+". "+(rescue?
         "Your span has strength "+capacity(design[weak])+". It needs "+rescueLoads[weak]+".":design[weak].deck?
-        "That span bent under the load. Try adding a brace or changing the deck.":"Add a deck across that gap, then retest."));
+        "That span bent. It needs strength "+(load===2?2:supplyLoads[weak])+". Try adding a brace or changing the deck.":"Add a deck across that gap, then retest."));
     }else if(rescue){
       const cost=buildCost(design);
-      state.bridgeBonus=true;tone(true);finish();tell("The rescue truck crossed. Your design used "+cost+" credits.");
+      state.bridgeBonus=true;tone(true);saveCheckpoint();finish();tell("The rescue truck crossed. Your design used "+cost+" credits.");
     }else if(load===2){
       state.light=true;tone(true);tell("The empty cart made it across. The heavier supply cart is ready to test.");
     }else{
-      state.bridge=true;tone(true);finish();
+      state.bridge=true;tone(true);saveCheckpoint();finish();
     }
     update();
   }
   if(rescue)action.append(heavy,btn("Back to town",()=>{if(!state.busy)finish();}));
   else action.append(light,heavy);
-  if(rescue)work.append(el("p","Model strengths: timber 2 · Steel 4 · Brace adds 2 to a deck.","legend"));
+  work.append(el("p","Model strengths: timber 2 · Steel 4 · Brace adds 2 to a deck.","legend"));
   work.append(parts,stock,action,hint(rescue?
-    "Start with the centre span. Compare the cost of a steel deck with the cost of strengthening a timber deck using a brace.":
-    "All three spans need a deck. Timber can carry the empty cart. For the supply cart, strengthen timber with a brace, or use a steel deck."));
+    "Give span 1 the strongest deck you can. On the other spans, compare the cost of steel with the cost of braced timber.":
+    "A brace adds 2 to the deck beneath the cart. Think about what you can combine to get strength 6 in the middle."));
   update();
 }
-function startBonus(which){
+const services = [
+  {name:"Clinic",demand:4,mainOnly:true},
+  {name:"Pump",demand:3},
+  {name:"Radio",demand:2},
+  {name:"Street lights",demand:1}
+];
+const sourceLimits={main:6,battery:4};
+const assignments=services.map(()=>"");
+function powerView(){
+  report("Restore backup power","Connect all four services. The main generator can supply 6 units and the battery can supply 4. The clinic needs the main generator.");
+  const board=el("div","","parts"), meter=el("p","","legend");
+  function totals(){
+    const draw={main:0,battery:0};
+    assignments.forEach((source,i)=>{if(source)draw[source]+=services[i].demand;});
+    return draw;
+  }
+  function update(){
+    const draw=totals();
+    meter.textContent="Main generator "+draw.main+" / 6 · Battery "+draw.battery+" / 4";
+  }
+  for(const [index,service] of services.entries()){
+    const row=el("div","","part two"), label=el("label",service.name+" · "+service.demand+" units"), select=el("select");
+    select.id="source-"+index;label.htmlFor=select.id;
+    select.add(new Option("Disconnected",""));select.add(new Option("Main generator","main"));select.add(new Option("Battery","battery"));
+    select.value=assignments[index];
+    select.addEventListener("change",()=>{assignments[index]=select.value;update();tell("");});
+    row.append(label,select);board.append(row);
+  }
+  const test=btn("Test power",()=>{
+    const draw=totals();
+    if(Object.keys(sourceLimits).some(source=>draw[source]>sourceLimits[source])){
+      tone(false);tell("An energy source is overloaded. Move a service to bring both totals within their limits.");return;
+    }
+    const disconnected=assignments.indexOf("");
+    if(disconnected>=0){tell(services[disconnected].name+" is still disconnected.");return;}
+    if(services.some((service,i)=>service.mainOnly&&assignments[i]!=="main")){
+      tone(false);tell("The clinic needs the main generator. Swap it with other services and check the totals.");return;
+    }
+    state.power=true;tone(true);saveCheckpoint();finish();tell("All four services have power without overloading either source.");
+  },"primary");
+  const actions=el("div","","tools");actions.append(test,btn("Back to town",finish));
+  work.append(board,meter,actions,hint("Start with the clinic on the main generator. Work out how many units are left there."));
+  update();
+}
+
+const roadLinks = [
+  ["Depot","Quay",2,4],["Depot","Hill",2,4],["Quay","Stores",2,4],
+  ["Hill","Stores",1,2],["Stores","Clinic",2,3],["Quay","Clinic",2,4],["Clinic","Shelter",1,2]
+];
+const plannedRoute=["Depot"];
+function roadsFrom(place){
+  return roadLinks.filter(road=>road.slice(0,2).includes(place))
+    .map(([a,b,minutes,limit])=>({to:a===place?b:a,minutes,limit}));
+}
+function testRoute(route){
+  let load=2,time=0,pickedUp=false,delivered=false;
+  for(let i=1;i<route.length;i++){
+    const next=route[i],road=roadsFrom(route[i-1]).find(link=>link.to===next);
+    if(!road)return {message:"That road is unavailable."};
+    if(load>road.limit)return {message:route[i-1]+" to "+next+" allows load "+road.limit+". Your truck carries load "+load+" here."};
+    time+=road.minutes;
+    if(time>8)return {message:"The truck ran out of time on the road to "+next+". Replan within 8 minutes."};
+    if(next==="Stores"&&!pickedUp){pickedUp=true;load+=2;}
+    if(next==="Clinic"&&pickedUp&&!delivered){delivered=true;load-=2;}
+  }
+  if(!delivered)return {message:"Pick up the cold packs at Stores and drop them at the Clinic."};
+  if(route.at(-1)!=="Shelter")return {message:"Finish at the Shelter to drop off the relief box."};
+  return {ok:true,message:"The cold packs and relief box arrived in "+time+" minutes."};
+}
+function routeView(){
+  report("Deliver emergency supplies","Plan an 8-minute route. Start with load 2. Pick up cold packs at Stores (+2), drop them at the Clinic (−2), then deliver the relief box to the Shelter.");
+  const route=el("p","","log"), grid=el("div","","tools"), roadList=el("ul","","route-list"), actions=el("div","","tools");
+  const undo=btn("Undo last road",()=>{plannedRoute.pop();update();tell("");});
+  const test=btn("Run delivery",()=>{
+    const result=testRoute(plannedRoute);
+    if(result.ok){state.dispatch=true;tone(true);saveCheckpoint();finish();}
+    else tone(false);
+    tell(result.message);
+  },"primary");
+  function update(){
+    route.textContent="Route: "+plannedRoute.join(" → ");
+    const options=roadsFrom(plannedRoute.at(-1));
+    roadList.replaceChildren(...options.map(road=>el("li",road.to+" · "+road.minutes+" min · load limit "+road.limit)));
+    grid.replaceChildren(...options.map(road=>btn("Add "+road.to,()=>{
+      plannedRoute.push(road.to);update();grid.firstElementChild?.focus();tell("");
+    })));
+    undo.disabled=plannedRoute.length===1;
+    test.disabled=plannedRoute.length===1;
+  }
+  actions.append(test,undo,btn("Back to town",finish));
+  work.append(route,roadList,grid,actions,hint("The light truck can use a narrow road on the way to Stores. After pickup, look for roads with a load limit of at least 4."));
+  update();
+}
+
+const laterMissions = {
+  pumpBonus:{stop:"pump",open:()=>pumpView(true)},
+  bridgeBonus:{stop:"bridge",open:()=>bridgeView(true)},
+  power:{stop:"depot",open:powerView},
+  dispatch:{stop:"bridge",open:routeView}
+};
+function startMission(key){
   if(state.busy)return;
-  waypoints=[];destination="";resetCart();state.bonus=which;
-  Object.assign(player,stops[which]);
-  if(which==="pump")pumpView(true);
-  else bridgeView(true);
+  waypoints=[];destination="";resetCart();
+  state.bonus={pumpBonus:"pump",bridgeBonus:"bridge"}[key]||key;
+  Object.assign(player,stops[laterMissions[key].stop]);
+  laterMissions[key].open();
 }
 function finish(){
   if(state.bonus)resetCart();
   state.bonus="";
-  report("Stormbreak is open","The supply cart reached town. You drained the flooded road and built a crossing that could carry the heavier load.");
-  const start=el("div","","tools");
-  start.append(
-    btn((state.pumpBonus?"✓ ":"")+"Emergency water supply",()=>startBonus("pump")),
-    btn((state.bridgeBonus?"✓ ":"")+"Rescue truck crossing",()=>startBonus("bridge"))
-  );
-  work.append(el("p","Return to Canvas for the follow-up activity, or try an optional challenge.","clear"),start);
-  if(state.pumpBonus&&state.bridgeBonus)work.append(el("p","Both bonus challenges complete.","feedback"));
+  const complete=totalComplete()===campaign.length;
+  report(complete?"Stormbreak is open":"Town recovery",
+    complete?"The town is open again. You restored its roads, water and power and delivered the emergency supplies.":
+      "The temporary crossing is ready. Finish the town’s other jobs to reopen Stormbreak.");
+  const tasks=el("ol","","campaign");
+  const next=campaign.find(([key])=>!state[key]);
+  for(const [key,title] of campaign){
+    const item=el("li",state[key]?title+" — complete":title);
+    if(key===next?.[0])item.setAttribute("aria-current","step");
+    tasks.append(item);
+  }
+  work.append(tasks);
+  if(complete)work.append(el("p","All six challenges complete. Return to Canvas for the follow-up activity.","clear"));
+  else work.append(btn("Start "+next[1].toLowerCase(),()=>startMission(next[0]),"primary"));
+}
+const checkpointKey="stormbreak-campaign-v1";
+function saveCheckpoint(){
+  try{
+    const complete=campaign.filter(([key])=>state[key]).map(([key])=>key);
+    sessionStorage.setItem(checkpointKey,JSON.stringify({complete,bridge}));
+  }catch{}
+}
+function restoreCheckpoint(){
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(checkpointKey));
+    if(!Array.isArray(saved?.complete))return;
+    for(const [key] of campaign){
+      if(!saved.complete.includes(key))break;
+      state[key]=true;
+    }
+    if(state.bridge&&Array.isArray(saved.bridge))saved.bridge.slice(0,3).forEach((part,i)=>{
+      if(["","steel","timber"].includes(part?.deck))bridge[i]={deck:part.deck,brace:part.brace===true};
+    });
+  }catch{}
 }
 
 function line(points,colour,width=2){
@@ -339,8 +473,8 @@ function building(x,y,w,h,roof,front){
   line([[x-3,y+26],[x+w/2,y-3],[x+w+3,y+26]],"#243938",9);
   g.fillStyle=roof;g.beginPath();g.moveTo(x-3,y+26);g.lineTo(x+w/2,y-3);g.lineTo(x+w+3,y+26);g.fill();
   fill(x+w/2-8,y+h-25,16,25,"#273e42");
-  fill(x+9,y+34,14,10,state.bridge?"#ffe4a3":"#a7c6bd");
-  fill(x+w-23,y+34,14,10,state.bridge?"#ffe4a3":"#a7c6bd");
+  fill(x+9,y+34,14,10,state.power?"#ffe4a3":"#a7c6bd");
+  fill(x+w-23,y+34,14,10,state.power?"#ffe4a3":"#a7c6bd");
 }
 function sign(label,x,y){
   g.font="bold 15px system-ui";const w=g.measureText(label).width;
@@ -395,6 +529,10 @@ function draw(t){
   }
   sign("Depot",128,202);sign("Pump station",277,69);
   sign(state.bonus==="bridge"?"Truck test":state.bridge?"Crossing open":"Crossing",415,205);
+  if(state.bonus==="power")sign("Power station",582,123);
+  if(state.bonus==="dispatch"){
+    sign("Shelter",577,262);sign("Clinic",580,123);
+  }
   if(state.bonus==="pump"){
     sign("Town tank",580,123);sign("Clinic",577,262);
     oval(320,246,state.valveClosed?4:13,state.valveClosed?3:8,state.valveClosed?"#a9e5bd":"#65a5a9");
@@ -442,5 +580,7 @@ $("sound").addEventListener("click",()=>{
   $("sound").textContent=state.sound?"Sound on":"Sound off";
   if(state.sound)tone(true);
 });
-depot(false);requestAnimationFrame(tick);
+restoreCheckpoint();
+if(state.bridge)finish();else depot(false);
+requestAnimationFrame(tick);
 </script></body></html>
