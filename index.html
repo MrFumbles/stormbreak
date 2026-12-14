@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stormbreak</title>
+<style>
+:root{color-scheme:dark;--bg:#111e23;--panel:#192e34;--line:#3e5961;--text:#f3f6e9;--soft:#bed1cb;--signal:#f6cf79;--mint:#a9e5bd;font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--text)}
+*{box-sizing:border-box}body{margin:0}main{max-width:1050px;margin:auto;padding:clamp(.6rem,2vw,1.25rem)}h1,h2,p{margin:0 0 .5rem}h1{font-size:clamp(2rem,5.5vw,4rem);line-height:.88;letter-spacing:-.065em}h2{font-size:1.45rem;line-height:1.15}button,select{font:inherit}button{min-height:44px;border:1px solid var(--line);border-radius:.65rem;background:#223c42;color:var(--text);padding:.45rem .7rem;cursor:pointer;font-weight:680}button:hover:enabled{border-color:var(--signal)}button:disabled{opacity:.55;cursor:default}button:focus-visible,select:focus-visible,canvas:focus-visible,summary:focus-visible{outline:3px solid var(--signal);outline-offset:3px}.primary{background:var(--signal);border-color:var(--signal);color:#26201a}.top{display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:.7rem;padding:.6rem 0 .9rem}.top p{margin:0;color:var(--soft)}.layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(250px,1fr);gap:.75rem;align-items:start}.frame,aside{border:1px solid var(--line);border-radius:1rem;overflow:hidden;background:var(--panel)}canvas{display:block;width:100%;height:auto;background:#315c53;touch-action:manipulation}.mapline{padding:.65rem .85rem;color:var(--soft);font-size:.86rem;margin:0}.map-buttons,.tools{display:flex;flex-wrap:wrap;gap:.4rem;padding:0 .8rem .75rem}.tools{padding:.6rem 0 0}.tools>*{flex-grow:1}aside{padding:.85rem;min-width:0}.log{color:var(--soft);font-size:.93rem}.log:empty{display:none}.feedback{color:var(--mint);font-size:.91rem;margin:.55rem 0 0}.feedback:empty{display:none}details{margin:.65rem 0;color:var(--soft);font-size:.9rem}summary{cursor:pointer}.status{display:flex;gap:.65rem;flex-wrap:wrap;font-size:.85rem;color:var(--mint);margin-bottom:.65rem}.status span{border:1px solid var(--line);border-radius:2rem;padding:.2rem .65rem}.pipes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;max-width:340px;margin:.75rem auto .4rem}.tile{min-width:0;min-height:42px;aspect-ratio:1;padding:0;position:relative;display:grid;place-items:center}.tile.flow{background:#176157}.tile[data-edge]{border-color:var(--signal)}.tile:disabled{opacity:1;background:#162b31}.tile small{position:absolute;bottom:1px;line-height:1.05;font-size:.63rem;color:#ffe6a4}.tile i{width:100%;height:100%;position:absolute;inset:0;pointer-events:none}.tile i::before,.tile i b{content:"";display:block;position:absolute;background:#9fbfc8}.tile i::before{inset:40%;border-radius:50%}.tile i b{height:17%;width:50%;top:41.5%;left:50%;transform-origin:0 50%;transform:rotate(var(--angle));border-radius:0 3px 3px 0}.tile.flow i b,.tile.flow i::before{background:#94f1dc}.tile:disabled i::before{display:none}.parts{display:grid;gap:.45rem;margin:.7rem 0}.part{display:grid;grid-template-columns:3.7rem minmax(0,1fr) auto;gap:.35rem;align-items:center;font-size:.88rem}.part select{width:100%;min-height:44px;color:var(--text);background:#213a40;border:1px solid var(--line);border-radius:.55rem;padding:.2rem}.part label:last-child{display:flex;align-items:center;min-height:44px;white-space:nowrap}.part input{accent-color:var(--mint);width:1rem;height:1rem}.legend{font-size:.82rem;color:var(--soft);margin:.45rem 0}.clear{color:var(--mint)}[hidden]{display:none!important}
+@media(max-width:730px){.layout{grid-template-columns:1fr}.top{align-items:start}.tile{max-height:62px}}
+@media(max-width:360px){.part{grid-template-columns:3rem minmax(0,1fr) auto;font-size:.8rem}.part select{font-size:.8rem}}
+</style>
+</head>
+<body><main>
+<header class="top"><div><h1>Stormbreak</h1><p>Repair a riverside town after the flood.</p></div><button id="sound" aria-pressed="false">Sound off</button></header>
+<div class="status" aria-label="Town repairs"><span id="pump-status">Pump pending</span><span id="bridge-status">Crossing pending</span></div>
+<div class="layout">
+<section class="frame" aria-label="Town map">
+<canvas id="town" width="640" height="428" tabindex="0" aria-label="Town map. Use arrow keys or W A S D to move and Enter to interact. The destination buttons travel directly."></canvas>
+<p class="mapline">Move with arrows or WASD. Press Enter at a stop, or select a destination below.</p>
+<nav class="map-buttons" aria-label="Town destinations"><button data-stop="depot">Depot</button><button data-stop="pump">Pump station</button><button data-stop="bridge">Crossing</button></nav>
+</section>
+<aside aria-labelledby="panel-title"><h2 id="panel-title" tabindex="-1"></h2><p class="log" id="intro"></p><div id="work"></div><p class="feedback" id="feedback" role="status"></p></aside>
+</div>
+<noscript>Enable JavaScript to play Stormbreak.</noscript>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const c = $("town"), g = c.getContext("2d");
+const work = $("work"), feedback = $("feedback");
+const stops = {depot:{x:136,y:294},pump:{x:276,y:123},bridge:{x:361,y:245}};
+const player = {x:136,y:294};
+const moves = {arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]};
+const keys = new Set();
+const state = {pump:false,bridge:false,scene:"depot",busy:false,cart:null,light:false,heavy:false,failure:-1,sound:false};
+let waypoints = [], destination = "", lastTime = 0, audio;
+const pieces = [
+  [],[1,2],[0,1],[],
+  [1],[2,3,0],[0,1],[2,3],
+  [],[2,3],[0,2],[0,2],
+  [],[0,1],[1,2],[0]
+];
+const initial = [0,1,2,0,0,1,2,2,0,1,2,3,0,2,3,0];
+const rotations = initial.slice();
+const bridge = Array.from({length:3},()=>({deck:"",brace:false}));
+const colours = {timber:"#f3bb73",steel:"#a5d5db"};
+const trees = [[56,74],[100,117],[178,66],[303,63],[331,114],[324,339],[47,344],[111,385],[236,363],[577,54],[605,114],[568,294],[614,329],[561,367],[489,373],[498,67]];
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function btn(label, action, cls) {
+  const b=el("button",label,cls);
+  b.type="button";
+  b.addEventListener("click",action);
+  return b;
+}
+function tell(message){ feedback.textContent=message; }
+function hint(text){
+  const details=el("details");
+  details.append(el("summary","Need a hint?"),el("p",text));
+  return details;
+}
+function tone(win){
+  if(!state.sound) return;
+  try{
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    audio ||= new Audio();
+    audio.resume().catch(()=>{});
+    for(const [i,f] of (win?[392,523,659]:[175,146]).entries()){
+      const o=audio.createOscillator(), gain=audio.createGain(), t=audio.currentTime+i*.11;
+      o.frequency.value=f; gain.gain.setValueAtTime(.055,t);gain.gain.exponentialRampToValueAtTime(.001,t+.17);
+      o.connect(gain).connect(audio.destination);o.start(t);o.stop(t+.18);
+    }
+  }catch{}
+}
+function report(title,description,focus=true){
+  $("panel-title").textContent=title;$("intro").textContent=description;work.replaceChildren();tell("");
+  $("pump-status").textContent=state.pump?"✓ Pump running":"Pump pending";
+  $("bridge-status").textContent=state.bridge?"✓ Crossing open":"Crossing pending";
+  if(focus) $("panel-title").focus({preventScroll:true});
+}
+function depot(focus){
+  report("Stormbreak depot","The storm has cut the supply road. Get the pump running, then repair the crossing so the supply cart can reach town.",focus);
+  work.append(el("p","Your first stop is the pump station. Connect the pipes to drain the flooded road.","log"),
+    btn("Head to the pump station",()=>travel("pump"),"primary"));
+}
+function travel(stop){
+  if(state.busy||stop==="bridge"&&!state.pump){tell(state.busy?"Wait for the cart test to finish.":"The road to the crossing is flooded. Start the pump first.");return;}
+  destination=stop;
+  waypoints=[];
+  const next=stops[stop];
+  if(stop==="pump"&&player.x>311)waypoints.push({x:273,y:245});
+  if(stop==="bridge"&&player.y<190)waypoints.push({x:273,y:245});
+  waypoints.push(next);
+  tell("Heading to "+({depot:"the depot",pump:"the pump station",bridge:"the crossing"}[stop])+"…");
+}
+function openStop(stop){
+  if(state.busy)return;
+  state.scene=stop;
+  if(state.bridge){finish();return;}
+  if(stop==="depot")depot();
+  if(stop==="pump")pumpView();
+  if(stop==="bridge"){
+    if(state.pump)bridgeView();
+    else tell("The road is flooded. Start the pump first.");
+  }
+}
+function nearest(){
+  const entry=Object.entries(stops).find(([,p])=>Math.hypot(p.x-player.x,p.y-player.y)<53);
+  if(entry)openStop(entry[0]);else tell("Move closer to a stop, or select a destination button.");
+}
+
+// Pipe openings use north, east, south and west in that order.
+function openings(i){return pieces[i].map(direction=>(direction+rotations[i])%4);}
+function neighbour(i,d){
+  const r=Math.floor(i/4),col=i%4;
+  const dr=[-1,0,1,0],dc=[0,1,0,-1];
+  const y=r+dr[d],x=col+dc[d];
+  return x>=0&&x<4&&y>=0&&y<4?4*y+x:-1;
+}
+function trace(){
+  const wet=new Set([4]),queue=[4];
+  for(const i of queue){
+    for(const d of openings(i)){
+      const n=neighbour(i,d);
+      if(n>=0&&!wet.has(n)&&openings(n).includes((d+2)%4)){wet.add(n);queue.push(n);}
+    }
+  }
+  return wet;
+}
+function renderPipes(grid,wet){
+  [...grid.children].forEach((tile,i)=>{
+    tile.classList.toggle("flow",wet.has(i));
+    if(!pieces[i].length)return;
+    const directions=openings(i),names=["up","right","down","left"];
+    const drawing=el("i");
+    drawing.setAttribute("aria-hidden","true");
+    for(const d of directions){
+      const arm=el("b");arm.style.setProperty("--angle",(d*90-90)+"deg");drawing.append(arm);
+    }
+    tile.replaceChildren(drawing);
+    if(i===4||i===15)tile.append(el("small",i===4?"Inlet":"Outlet"));
+    tile.setAttribute("aria-label","Row "+(Math.floor(i/4)+1)+", column "+(i%4)+": "+
+      (i===4?"inlet, ":i===15?"outlet, ":"")+directions.map(d=>names[d]).join(" and ")+(wet.has(i)?", connected":""));
+  });
+}
+function pumpView(){
+  if(state.pump){
+    report("Pump station","The pump has cleared the floodwater from the road.");
+    work.append(btn("Head to the crossing",()=>travel("bridge"),"primary"));return;
+  }
+  report("Pump station","Turn the pipe pieces to connect the inlet to the outlet. Test the pump to see how far the water gets.");
+  const grid=el("div","","pipes");
+  grid.setAttribute("aria-label","Four by four pump grid");
+  for(let i=0;i<pieces.length;i++){
+    const tile=btn("",()=>{
+      rotations[i]=(rotations[i]+1)%4;renderPipes(grid,new Set());tell("Pipe turned. Test the pump when you’re ready.");
+    },"tile");
+    if(!pieces[i].length){tile.disabled=true;tile.setAttribute("aria-label","Empty tile");}
+    if(i===4||i===15){tile.dataset.edge="";tile.disabled=true;}
+    grid.append(tile);
+  }
+  renderPipes(grid,new Set());
+  const test=btn("Test the pump",()=>{
+    const wet=trace();renderPipes(grid,wet);
+    if(wet.has(15)){
+      state.pump=true;tone(true);pumpView();tell("Water reached the outlet. The road is clear.");
+    }else{
+      tone(false);tell(wet.size===1?"Water stopped at the inlet. Try turning the first pipe beside it.":
+        "Water reached "+(wet.size-1)+" pipe pieces beyond the inlet. Check where the mint-green path stops.");
+    }
+  },"primary");
+  work.append(grid,test,hint("Start at the inlet on the left. Open ends must face each other. Work along the path one piece at a time."));
+}
+
+function inventory(){
+  return {steel:bridge.filter(p=>p.deck==="steel").length,brace:bridge.filter(p=>p.brace).length};
+}
+function capacity(part){
+  return part.deck ? (part.deck==="steel"?4:2)+(part.brace?2:0):0;
+}
+function bridgeView(){
+  report("Crossing workshop","Build three spans. Run an empty cart first, then try the supply cart. You can reuse parts after every test.");
+  const parts=el("div","","parts"), stock=el("p","","legend");
+  const action=el("div","","tools");
+  const light=btn("Test empty cart",()=>runCart(2),"primary");
+  const heavy=btn("Test supply cart",()=>runCart(4));
+  function update(){
+    const used=inventory();
+    stock.textContent=(2-used.steel)+" steel decks and "+(2-used.brace)+" braces available. Timber decks are plentiful.";
+    heavy.disabled=state.busy||!state.light;
+    light.disabled=state.busy;
+    for(const row of parts.children){
+      const select=row.querySelector("select"), check=row.querySelector("input");
+      select.disabled=state.busy;check.disabled=state.busy;
+      select.options[2].disabled=select.value!=="steel"&&used.steel>=2;
+      if(!check.checked&&used.brace>=2)check.disabled=true;
+    }
+  }
+  function edit(){
+    state.cart=null;state.failure=-1;
+    update();tell(state.light?"Design updated. You can retest either cart.":"Design updated. Test with the empty cart first.");
+  }
+  bridge.forEach((part,i)=>{
+    const row=el("div","","part"), label=el("label","Span "+(i+1)), sel=el("select");
+    sel.id="deck-"+i;label.htmlFor=sel.id;
+    for(const [value,text] of [["","No deck"],["timber","Timber deck"],["steel","Steel deck"]])sel.add(new Option(text,value));
+    sel.value=part.deck;
+    const braceLabel=el("label"),check=el("input");check.type="checkbox";check.checked=part.brace;
+    check.setAttribute("aria-label","Brace span "+(i+1));
+    braceLabel.append(check,"Brace");
+    sel.addEventListener("change",()=>{part.deck=sel.value;edit();});
+    check.addEventListener("change",()=>{part.brace=check.checked;edit();});
+    row.append(label,sel,braceLabel);parts.append(row);
+  });
+  async function runCart(load){
+    if(state.busy)return;
+    state.busy=true;state.failure=-1;update();
+    const weak=bridge.findIndex(part=>capacity(part)<load);
+    const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const from=354,to=weak===-1?537:410+weak*37;
+    const start=performance.now();
+    await new Promise(resolve=>{
+      function frame(t){
+        const fraction=reduced?1:Math.min(1,(t-start)/1050);
+        state.cart=from+(to-from)*fraction;
+        if(fraction===1)resolve();else requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    });
+    state.busy=false;
+    if(weak!==-1){
+      state.failure=weak;tone(false);
+      tell("The cart stopped at span "+(weak+1)+". "+(bridge[weak].deck?"That span bent under the load. Try adding a brace or changing the deck.":"Add a deck across that gap, then retest."));
+    }else if(load===2){
+      state.light=true;tone(true);tell("The empty cart made it across. The heavier supply cart is ready to test.");
+    }else{
+      state.bridge=true;tone(true);finish();
+    }
+    update();
+  }
+  action.append(light,heavy);
+  work.append(parts,stock,action,hint("All three spans need a deck. Timber can carry the empty cart. For the supply cart, strengthen timber with a brace, or use a steel deck."));
+  update();
+}
+function finish(){
+  report("Stormbreak is open","The supply cart reached town. You drained the flooded road and built a crossing that could carry the heavier load.");
+  work.append(el("p","Think about your strongest span. What did you change after a test?","log"),
+    el("p","Return to the Canvas lesson for the follow-up activity.","clear"));
+}
+
+function line(points,colour,width=2){
+  g.strokeStyle=colour;g.lineWidth=width;g.lineCap="round";g.lineJoin="round";g.beginPath();
+  points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke();
+}
+function fill(x,y,w,h,colour){g.fillStyle=colour;g.fillRect(x,y,w,h);}
+function oval(x,y,rx,ry,colour){
+  g.fillStyle=colour;g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fill();
+}
+function building(x,y,w,h,roof,front){
+  fill(x+5,y+10,w,h,"#254840");fill(x,y+25,w,h-25,front);
+  line([[x-3,y+26],[x+w/2,y-3],[x+w+3,y+26]],"#243938",9);
+  g.fillStyle=roof;g.beginPath();g.moveTo(x-3,y+26);g.lineTo(x+w/2,y-3);g.lineTo(x+w+3,y+26);g.fill();
+  fill(x+w/2-8,y+h-25,16,25,"#273e42");
+  fill(x+9,y+34,14,10,state.bridge?"#ffe4a3":"#a7c6bd");
+  fill(x+w-23,y+34,14,10,state.bridge?"#ffe4a3":"#a7c6bd");
+}
+function sign(label,x,y){
+  g.font="bold 15px system-ui";const w=g.measureText(label).width;
+  fill(x-w/2-8,y-19,w+16,24,"#122b34");
+  g.fillStyle="#f4f3dd";g.textAlign="center";g.fillText(label,x,y-2);
+}
+function draw(t){
+  fill(0,0,640,428,"#68916d");
+  for(let i=0;i<85;i++){
+    const x=(i*103+29)%640,y=(i*53+71)%428;
+    line([[x,y],[x+5,y-2]],i%2?"#779b71":"#587f63",1.5);
+  }
+  g.fillStyle="#346e78";g.beginPath();
+  g.moveTo(365,0);g.bezierCurveTo(455,90,370,157,401,224);
+  g.bezierCurveTo(445,320,371,346,415,428);g.lineTo(517,428);
+  g.bezierCurveTo(478,345,548,280,514,211);g.bezierCurveTo(470,110,536,65,464,0);g.fill();
+  for(let i=0;i<18;i++){
+    const y=(i*31+t/95)%434;
+    line([[427+(i%3)*18,y],[447+(i%3)*18,y-2]],"#5a9398",1.4);
+  }
+  line([[130,298],[204,274],[270,251],[360,245]],"#b7aa83",29);
+  line([[270,251],[270,130]],"#b7aa83",25);
+  line([[522,242],[568,232],[627,219]],"#b7aa83",29);
+  if(!state.pump){
+    oval(321,246,53,38,"#52929a");oval(331,253,39,21,"#65a5a9");
+    line([[288,240],[310,237],[334,239]],"#a0c2bc",2);
+  }
+  for(const [x,y] of trees){
+    oval(x+4,y+7,15,8,"#416754");fill(x-2,y,4,15,"#705746");
+    oval(x,y-4,13,11,"#315e4e");oval(x-4,y-8,7,6,"#418061");
+  }
+  building(78,208,103,60,"#ba6c48","#e4c496");
+  building(234,73,84,54,"#30716c","#d1d7b7");
+  building(541,126,74,64,"#a96053","#e4cba6");
+  building(538,268,76,60,"#8c6c54","#e4cc9e");
+  for(let i=0;i<3;i++){
+    const x=392+i*37,p=bridge[i],broken=state.failure===i;
+    fill(x-2,239,4,29,"#425254");
+    if(p.deck){
+      if(broken)line([[x,244],[x+16,251],[x+36,244]],colours[p.deck],8);
+      else fill(x,238,36,9,colours[p.deck]);
+      if(p.brace)line([[x+1,249],[x+17,263],[x+35,249]],"#ffe17e",3);
+    }else line([[x,242],[x+35,242]],"#91b3ab",1.3);
+    if(broken)oval(x+15,249,5,5,"#ff766f");
+  }
+  if(state.cart!==null){
+    fill(state.cart-11,224,22,10,"#6e4335");fill(state.cart-8,220,15,6,state.light?"#ffca74":"#d8e4bd");
+    oval(state.cart-7,235,4,4,"#21373b");oval(state.cart+7,235,4,4,"#21373b");
+  }
+  sign("Depot",128,202);sign("Pump station",277,69);sign(state.bridge?"Crossing open":"Crossing",415,205);
+  oval(player.x,player.y+7,8,4,"#243e3a");
+  oval(player.x,player.y,7,8,"#ee8056");oval(player.x,player.y-6,6,5,"#fce191");
+}
+function tick(t){
+  const dt=Math.min((t-lastTime)/1000,.05);lastTime=t;
+  if(!state.busy){
+    const vector=[0,0];
+    for(const key of keys){vector[0]+=moves[key][0];vector[1]+=moves[key][1];}
+    if(vector.some(Boolean)){const l=Math.hypot(...vector);move(vector[0]/l*120*dt,vector[1]/l*120*dt);}
+    else if(waypoints.length){
+      const p=waypoints[0],dx=p.x-player.x,dy=p.y-player.y,d=Math.hypot(dx,dy);
+      if(d<165*dt){
+        player.x=p.x;player.y=p.y;waypoints.shift();
+        if(!waypoints.length){const stop=destination;destination="";openStop(stop);}
+      }else move(dx/d*165*dt,dy/d*165*dt);
+    }
+  }
+  draw(t);requestAnimationFrame(tick);
+}
+function move(dx,dy){
+  const nx=Math.max(27,Math.min(373,player.x+dx)),ny=Math.max(44,Math.min(397,player.y+dy));
+  if(!state.pump&&nx>290&&ny>191&&ny<300)return;
+  player.x=nx;player.y=ny;
+}
+c.addEventListener("keydown",event=>{
+  const key=event.key.toLowerCase();
+  if(moves[key]){event.preventDefault();waypoints=[];destination="";keys.add(key);}
+  if(key==="enter"){event.preventDefault();nearest();}
+});
+window.addEventListener("keyup",event=>keys.delete(event.key.toLowerCase()));
+c.addEventListener("blur",()=>keys.clear());
+c.addEventListener("click",event=>{
+  const r=c.getBoundingClientRect(),x=(event.clientX-r.left)*640/r.width,y=(event.clientY-r.top)*428/r.height;
+  const p=x>=353&&x<=515&&y>=181&&y<=280?"bridge":
+    x>=213&&x<=323&&y>=47&&y<=165?"pump":x>=65&&x<=198&&y>=180&&y<=321?"depot":"";
+  if(p)travel(p);else c.focus();
+});
+document.querySelectorAll("[data-stop]").forEach(b=>b.addEventListener("click",()=>travel(b.dataset.stop)));
+$("sound").addEventListener("click",()=>{
+  state.sound=!state.sound;$("sound").setAttribute("aria-pressed",String(state.sound));
+  $("sound").textContent=state.sound?"Sound on":"Sound off";
+  if(state.sound)tone(true);
+});
+depot(false);requestAnimationFrame(tick);
+</script></body></html>
